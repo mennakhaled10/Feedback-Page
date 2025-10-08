@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Feedback Form — Admin</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--glass:rgba(255,255,255,0.03)}
+    *{box-sizing:border-box;font-family:system-ui,Segoe UI,Roboto,"Noto Sans",sans-serif}
+    body{margin:0;background:linear-gradient(180deg,#071028 0%, #082233 100%);color:#e6eef6;padding:28px}
+    .container{max-width:900px;margin:0 auto}
+    h1{font-size:28px;margin:0 0 8px}
+    p.lead{color:var(--muted);margin:0 0 18px}
+
+    /* Card */
+    .card{background:var(--card);padding:18px;border-radius:14px;box-shadow:0 6px 20px rgba(2,6,23,0.6);margin-bottom:18px}
+
+    label{display:block;margin-bottom:6px;font-weight:600}
+    input[type=text], input[type=email], textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit}
+    textarea{resize:vertical}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .full{grid-column:1/-1}
+    .btn{display:inline-block;padding:10px 14px;border-radius:10px;border:none;background:var(--accent);color:#042027;font-weight:700;cursor:pointer}
+    .link{background:transparent;border:1px dashed rgba(255,255,255,0.06);padding:8px;border-radius:8px;cursor:pointer}
+
+    /* Admin table */
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{padding:10px;text-align:left;border-bottom:1px solid rgba(255,255,255,0.03)}
+    th{font-weight:700;color:var(--muted);font-size:13px}
+    td small{color:var(--muted)}
+
+    .meta{display:flex;gap:8px;align-items:center}
+    .badge{background:rgba(255,255,255,0.04);padding:6px 8px;border-radius:8px;font-size:12px}
+
+    /* modal */
+    .overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(2,6,23,0.6),rgba(2,6,23,0.8));backdrop-filter:blur(4px);z-index:40}
+    .modal{width:420px;background:linear-gradient(180deg,#071425,#06131c);padding:18px;border-radius:12px}
+
+    @media (max-width:640px){.row{grid-template-columns:1fr}.modal{width:92%}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Feedback Form</h1>
+      <p class="lead">We'd love to hear your thoughts — write your feedback and we'll save it. To access the admin panel click the 'Admin Panel' button below.</p>
+
+      <form id="feedbackForm">
+        <div class="row">
+          <div>
+            <label>Your Name:</label>
+            <input required type="text" name="name" id="name" placeholder="Enter your name">
+          </div>
+          <div>
+            <label>Your Email:</label>
+            <input required type="email" name="email" id="email" placeholder="example@domain.com">
+          </div>
+          <div class="full">
+            <label>Your Feedback:</label>
+            <textarea required name="feedback" id="feedback" rows="5" placeholder="Write your feedback here..."></textarea>
+          </div>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:10px;align-items:center;">
+          <button class="btn" type="submit">Send Feedback</button>
+          <button id="adminBtn" type="button" class="link">Admin Panel</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="recent" class="card">
+      <h3>Recent Feedback</h3>
+      <div id="recentList"></div>
+    </div>
+
+    <div class="card">
+      <div class="meta">
+        <div class="badge">Local</div>
+        <div>Data is stored locally in the browser (localStorage). You can plug in a backend to actually send the verification code by email — an example Node.js server is included as a comment at the bottom.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin modal -->
+  <div id="overlay" class="overlay">
+    <div class="modal card">
+      <h3>Admin Login</h3>
+      <form id="adminForm">
+        <label>Username</label>
+        <input type="text" id="adminUser" required placeholder="Enter username">
+        <label>Password</label>
+        <input type="text" id="adminPass" required placeholder="Enter password">
+        <label>Recipient Email</label>
+        <input type="email" id="adminEmail" required placeholder="Email to receive code">
+        <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
+          <button class="btn" id="sendCodeBtn" type="button">Request Verification Code</button>
+          <button type="button" id="closeModal" class="link">Close</button>
+        </div>
+      </form>
+      <div id="sendStatus" style="margin-top:10px;color:var(--muted)"></div>
+
+      <div id="verifySection" style="display:none;margin-top:12px">
+        <label>Enter verification code (3 digits then 3 letters)</label>
+        <input type="text" id="verifyCode" placeholder="e.g. 123ABC">
+        <div style="margin-top:10px;display:flex;justify-content:flex-end"><button class="btn" id="verifyBtn" type="button">Verify & Enter</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin page (shown after successful auth) -->
+  <div id="adminPage" style="display:none;padding:22px;max-width:1100px;margin:18px auto">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <h2>Feedback Admin Panel</h2>
+          <div class="meta"><small id="adminEmailShow"></small></div>
+        </div>
+        <div>
+          <button id="logoutBtn" class="link">Log out</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <div class="badge">Total feedbacks: <span id="totalCount">0</span></div>
+          <div class="badge">Last submitted: <span id="lastTime">-</span></div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;overflow:auto">
+        <table id="feedbackTable">
+          <thead>
+            <tr><th>Time</th><th>Name</th><th>Email</th><th>Feedback</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+        <button id="exportCSV" class="btn">Export CSV</button>
+        <button id="clearAll" class="link">Clear All</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /***** Admin settings (as requested) *****/
+    const ADMIN_USERNAME = "Menn@05";
+    const ADMIN_PASSWORD = "Sokar 7lwa Aldona";
+
+    // session key
+    const SESSION_KEY = 'feedback_admin_session';
+
+    // helpers
+    function nowIso(){return new Date().toISOString()}
+    function saveFeedbackItem(item){
+      const arr = JSON.parse(localStorage.getItem('feedbacks')||'[]');
+      arr.unshift(item); // newest first
+      localStorage.setItem('feedbacks', JSON.stringify(arr));
+    }
+    function loadFeedbacks(){return JSON.parse(localStorage.getItem('feedbacks')||'[]')}
+
+    // render recent feedbacks
+    function renderRecent(){
+      const list = document.getElementById('recentList');
+      const items = loadFeedbacks().slice(0,5);
+      if(items.length===0){ list.innerHTML='<small class="meta">No feedback yet.</small>'; return }
+      list.innerHTML = items.map(it=>`<div style="padding:8px;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,0.02),transparent);margin-bottom:8px"><strong>${escapeHtml(it.name)}</strong> <small style="color:var(--muted);">${new Date(it.time).toLocaleString()}</small><div style="margin-top:6px">${escapeHtml(it.text)}</div></div>`).join('')
+    }
+
+    function escapeHtml(s){return (s+'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"})[c])}
+
+    document.getElementById('feedbackForm').addEventListener('submit', e=>{
+      e.preventDefault();
+      const name = document.getElementById('name').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const text = document.getElementById('feedback').value.trim();
+      if(!name||!email||!text) return alert('Please complete all fields');
+      const item = {name, email, text, time: nowIso()};
+      saveFeedbackItem(item);
+      renderRecent();
+      e.target.reset();
+      alert('Feedback saved locally');
+    })
+
+    // Admin modal logic
+    const overlay = document.getElementById('overlay');
+    document.getElementById('adminBtn').addEventListener('click', ()=>{ overlay.style.display='flex'; document.getElementById('sendStatus').textContent=''; document.getElementById('verifySection').style.display='none' })
+    document.getElementById('closeModal').addEventListener('click', ()=>overlay.style.display='none')
+
+    // when admin requests verification code
+    document.getElementById('sendCodeBtn').addEventListener('click', async ()=>{
+      const u = document.getElementById('adminUser').value.trim();
+      const p = document.getElementById('adminPass').value;
+      const mail = document.getElementById('adminEmail').value.trim();
+      if(u!==ADMIN_USERNAME || p!==ADMIN_PASSWORD){ document.getElementById('sendStatus').textContent='Invalid username or password.'; return }
+      if(!mail){ document.getElementById('sendStatus').textContent='Please enter a valid email.'; return }
+
+      // generate code: 3 digits + 3 uppercase letters
+      const code = genCode();
+
+      // store pending code in localStorage with the recipient email
+      localStorage.setItem('admin_pending', JSON.stringify({email:mail,code,ts:Date.now()}));
+
+      document.getElementById('sendStatus').textContent='Sending verification code...';
+
+      // try to send via backend at /send-code if available; otherwise fallback to local simulation
+      try{
+        const resp = await fetch('/send-code', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:mail,code})});
+        if(resp.ok){ document.getElementById('sendStatus').textContent='Verification code sent to email.'; document.getElementById('verifySection').style.display='block'; return }
+      }catch(err){/* ignore and fallback */}
+
+      // fallback: show that code is simulated locally (developer can see in console)
+      console.log('Simulated code (stored locally):', code);
+      document.getElementById('sendStatus').textContent='No backend available to send email — code generated locally (developer console).';
+      document.getElementById('verifySection').style.display='block';
+    })
+
+    function genCode(){
+      const nums = Math.floor(100 + Math.random()*900).toString();
+      const letters = Array.from({length:3},()=>String.fromCharCode(65+Math.floor(Math.random()*26))).join('');
+      return nums+letters;
+    }
+
+    // verify code
+    document.getElementById('verifyBtn').addEventListener('click', ()=>{
+      const pending = JSON.parse(localStorage.getItem('admin_pending')||'null');
+      if(!pending){ alert('No code generated. Request a code first.'); return }
+      const entered = document.getElementById('verifyCode').value.trim();
+      if(entered===pending.code){
+        // create temporary session
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify({email:pending.email,ts:Date.now()}));
+        localStorage.removeItem('admin_pending');
+        overlay.style.display='none';
+        openAdminPage();
+      } else alert('Verification code is incorrect');
+    })
+
+    // open admin page
+    function openAdminPage(){
+      const sess = JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null');
+      if(!sess) return;
+      document.getElementById('adminPage').style.display='block';
+      document.querySelector('.container').style.display='none';
+      document.getElementById('adminEmailShow').textContent = sess.email;
+      renderAdminTable();
+    }
+
+    function renderAdminTable(){
+      const arr = loadFeedbacks();
+      document.getElementById('totalCount').textContent = arr.length;
+      document.getElementById('lastTime').textContent = arr[0]? new Date(arr[0].time).toLocaleString() : '-';
+      const tbody = document.querySelector('#feedbackTable tbody'); tbody.innerHTML='';
+      for(const it of arr){
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${new Date(it.time).toLocaleString()}</td><td>${escapeHtml(it.name)}</td><td>${escapeHtml(it.email)}</td><td>${escapeHtml(it.text)}</td>`;
+        tbody.appendChild(tr);
+      }
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', ()=>{
+      sessionStorage.removeItem(SESSION_KEY);
+      document.getElementById('adminPage').style.display='none';
+      document.querySelector('.container').style.display='block';
+    })
+
+    // Export CSV
+    document.getElementById('exportCSV').addEventListener('click', ()=>{
+      const arr = loadFeedbacks();
+      if(arr.length===0) return alert('No data to export');
+      const rows = [['time','name','email','feedback']];
+      for(const r of arr) rows.push([r.time, r.name, r.email, r.text]);
+      const csv = rows.map(r=>r.map(c=>'"'+((''+c).replace(/"/g,'""'))+'"').join(',')).join('\n');
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'feedbacks.csv'; a.click(); URL.revokeObjectURL(url);
+    })
+
+    // Clear all
+    document.getElementById('clearAll').addEventListener('click', ()=>{
+      if(!confirm('Do you want to delete all feedback?')) return;
+      localStorage.removeItem('feedbacks');
+      renderAdminTable(); renderRecent();
+    })
+
+    // try to open an existing session
+    if(sessionStorage.getItem(SESSION_KEY)) openAdminPage();
+    renderRecent();
+
+    // Developer note: Example Node.js server included below (optional) to actually send email codes.
+  </script>
+
+  <!--
+    ========== Node.js server example (optional) ==========
+    If you want to send verification codes by real email, run this server on the same origin or adjust the fetch path.
+
+    // server.js
+    const express = require('express');
+    const bodyParser = require('body-parser');
+    const nodemailer = require('nodemailer');
+    const app = express();
+    app.use(bodyParser.json());
+
+    // Configure your SMTP transporter with real credentials
+    const transporter = nodemailer.createTransport({
+      host: 'smtp.example.com',
+      port: 587,
+      secure: false,
+      auth: { user: 'your-smtp-user', pass: 'your-smtp-pass' }
+    });
+
+    app.post('/send-code', async (req,res)=>{
+      const {email,code} = req.body;
+      try{
+        await transporter.sendMail({
+          from: 'no-reply@yourdomain.com',
+          to: email,
+          subject: 'Verification code - Admin Panel',
+          text: `Your verification code is: ${code}`
+        });
+        res.sendStatus(200);
+      }catch(err){
+        console.error(err);
+        res.status(500).json({error:'mail_failed'});
+      }
+    });
+
+    app.use(express.static('.'));// serve static files including this HTML
+    app.listen(3000,()=>console.log('Server running on http://localhost:3000'));
+
+    To run:
+      1) npm init -y
+      2) npm i express nodemailer body-parser
+      3) node server.js
+
+    Then open http://localhost:3000/feedback_admin_page.html
+
+    Security note: Storing passwords in client-side code is not secure for production. This example is for demonstration only.
+  -->
+</body>
+</html>
